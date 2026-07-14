@@ -7,7 +7,7 @@ import {
   LayoutGrid, Radio, ShieldCheck, Ear, Search, Pause, Copy, Archive,
   Mail, MessageSquare, MessageCircle, AlertTriangle, CheckCircle2, XCircle,
   ChevronRight, ArrowUpRight, ArrowDownRight, Newspaper, Globe2, BellRing, Bot,
-  FlaskConical, Users, Trophy, SlidersHorizontal
+  FlaskConical, Users, Trophy, SlidersHorizontal, Rss, Calendar, Clock, AlertOctagon
 } from "lucide-react";
 
 /* ---------------------------------------------------------------
@@ -84,6 +84,95 @@ function ProgressRing({ pct, color, size = 46, label }) {
   );
 }
 
+/* ================= DATE RANGE FILTER (shared across every dashboard tab) ================= */
+
+const DATE_RANGES = [
+  { id: "7d", label: "7D", days: 7 },
+  { id: "14d", label: "14D", days: 14 },
+  { id: "30d", label: "30D", days: 30 },
+  { id: "90d", label: "90D", days: 90 },
+];
+
+// How many points to plot for a given range, and whether to label them as days or weeks —
+// keeps charts readable instead of rendering 90 individual bars.
+function seriesLength(days) {
+  if (days <= 14) return days;
+  if (days <= 30) return 15;
+  return 13;
+}
+function seriesPrefix(days) { return days <= 30 ? "D" : "W"; }
+function scaleToRange(base, days, refDays = 30) { return Math.round(base * (days / refDays)); }
+
+function genEngagementTrend(days) {
+  const n = seriesLength(days), p = seriesPrefix(days);
+  return Array.from({ length: n }).map((_, i) => ({
+    wk: `${p}${i + 1}`,
+    Email: 30 + Math.round(Math.sin(i / 2) * 6 + i * 0.4),
+    SMS: 45 + Math.round(Math.cos(i / 2) * 5 + i * 0.2),
+    WhatsApp: 55 + Math.round(Math.sin(i / 1.5) * 8 + i * 0.6),
+  }));
+}
+function genMailgunSeries(days) {
+  const n = seriesLength(days), p = seriesPrefix(days);
+  return Array.from({ length: n }).map((_, i) => ({
+    day: `${p}${i + 1}`,
+    delivered: 4200 + Math.round(Math.sin(i / 2) * 400 + i * 60),
+    opened: 1800 + Math.round(Math.cos(i / 2) * 200 + i * 30),
+    clicked: 420 + Math.round(Math.sin(i / 1.7) * 60 + i * 6),
+    complained: 4 + (i % 3),
+  }));
+}
+function genQualityTrend(days) {
+  const n = seriesLength(days), p = seriesPrefix(days);
+  const dipFrom = Math.floor(n * 0.6);
+  return Array.from({ length: n }).map((_, i) => ({
+    day: `${p}${i + 1}`,
+    score: 82 - Math.round(Math.sin(i / 3) * 6) - (i > dipFrom ? (i - dipFrom) * 2 : 0),
+  }));
+}
+function genMentionTrend(days) {
+  const n = seriesLength(days), p = seriesPrefix(days);
+  const spikeFrom = Math.floor(n * 0.7);
+  return Array.from({ length: n }).map((_, i) => ({
+    day: `${p}${i + 1}`,
+    Positive: 40 + Math.round(Math.sin(i / 2) * 12 + i * 1.1),
+    Neutral: 60 + Math.round(Math.cos(i / 3) * 10),
+    Negative: 12 + Math.round(Math.sin(i / 1.4) * 6 + (i > spikeFrom ? 8 : 0)),
+  }));
+}
+function genRssIngestTrend(days) {
+  const n = seriesLength(days), p = seriesPrefix(days);
+  return Array.from({ length: n }).map((_, i) => ({
+    day: `${p}${i + 1}`,
+    matched: 60 + Math.round(Math.sin(i / 2) * 15 + i * 1.5),
+    discarded: 220 + Math.round(Math.cos(i / 2) * 30 + i * 2),
+  }));
+}
+
+function DateRangeFilter({ value, onChange }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <Calendar size={13} color="#57647A" />
+      <div style={{ display: "flex", gap: 3, background: "#0F1620", border: "1px solid #1D2733", borderRadius: 8, padding: 3 }}>
+        {DATE_RANGES.map((r) => (
+          <button
+            key={r.id}
+            onClick={() => onChange(r)}
+            style={{
+              padding: "4px 11px", borderRadius: 6, fontSize: 11, fontWeight: 500, cursor: "pointer",
+              fontFamily: "Inter, sans-serif", border: "none",
+              background: value.id === r.id ? "#D9A441" : "transparent",
+              color: value.id === r.id ? "#0B1119" : "#8B97A8",
+            }}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ================= MOCK DATA ================= */
 
 const campaigns = [
@@ -100,11 +189,10 @@ const statusStyle = {
   Paused: { c: "#8B97A8", bg: "rgba(139,151,168,0.15)" }, Failed: { c: "#E2536B", bg: "rgba(226,83,107,0.15)" },
 };
 
+const TOTAL_SENDS_BASE_30D = 298400;
 const kpis = [
-  { label: "Total sends (30d)", value: "298,400", delta: 12.4, up: true, spark: [40,44,42,48,52,55,58,61,60,65,70,74] },
-  { label: "Avg engagement rate", value: "8.9%", delta: -1.2, up: false, spark: [12,11,11,10,10,9,9,9,8.9,8.7,8.8,8.9] },
-  { label: "Revenue attributed", value: "KES 4.2M", delta: 18.7, up: true, spark: [2.1,2.3,2.6,2.9,3.0,3.3,3.5,3.7,3.9,4.0,4.1,4.2] },
-  { label: "Active campaigns", value: "14", delta: 2, up: true, spark: [9,10,10,11,11,12,12,13,13,13,14,14] },
+  { label: "Avg engagement rate", value: "8.9%", delta: -1.2, up: false },
+  { label: "Active campaigns", value: "14", delta: 2, up: true },
 ];
 
 const channelMix = [
@@ -116,7 +204,6 @@ const funnelData = [
   { name: "Delivered", value: 284900, fill: "#5FA8E0" },
   { name: "Opened / Read", value: 168200, fill: "#3FB8AF" },
   { name: "Clicked", value: 41900, fill: "#D9A441" },
-  { name: "Converted", value: 11600, fill: "#4FBE8E" },
 ];
 
 // day x hour engagement heatmap (0-100)
@@ -136,19 +223,7 @@ const channelCompare = [
   { metric: "Delivery", Email: 98.4, SMS: 96.1, WhatsApp: 99.2 },
   { metric: "Open/Read", Email: 38.7, SMS: 0, WhatsApp: 71.3 },
   { metric: "Click", Email: 7.9, SMS: 11.2, WhatsApp: 16.4 },
-  { metric: "Conversion", Email: 2.0, SMS: 4.8, WhatsApp: 5.9 },
 ];
-const spendData = [
-  { channel: "Email", budget: 400000, spent: 268000, unit: "Mailgun" },
-  { channel: "SMS", budget: 550000, spent: 511000, unit: "Infobip" },
-  { channel: "WhatsApp", budget: 300000, spent: 94000, unit: "Meta/Infobip" },
-];
-const trend = Array.from({ length: 12 }).map((_, i) => ({
-  wk: `W${i + 1}`,
-  Email: 30 + Math.round(Math.sin(i / 2) * 6 + i * 0.4),
-  SMS: 45 + Math.round(Math.cos(i / 2) * 5 + i * 0.2),
-  WhatsApp: 55 + Math.round(Math.sin(i / 1.5) * 8 + i * 0.6),
-}));
 
 // ---- Deliverability: Mailgun (Email) ----
 const bounceData = [{ name: "Invalid mailbox", value: 412 }, { name: "Full inbox", value: 88 }, { name: "Blocked", value: 156 }, { name: "Domain error", value: 61 }];
@@ -158,14 +233,6 @@ const inboxPlacement = [
   { isp: "Yahoo", inbox: 84.1, promo: 0, spam: 15.9 }, { isp: "Corporate", inbox: 95.6, promo: 0, spam: 4.4 },
 ];
 const authStatus = [{ name: "SPF", ok: true }, { name: "DKIM", ok: true }, { name: "DMARC", ok: false }];
-// Mailgun Stats API-style time series (accepted/delivered/opened/clicked/complained/unsubscribed)
-const mailgunTimeseries = Array.from({ length: 14 }).map((_, i) => ({
-  day: `D${i + 1}`,
-  delivered: 4200 + Math.round(Math.sin(i / 2) * 400 + i * 60),
-  opened: 1800 + Math.round(Math.cos(i / 2) * 200 + i * 30),
-  clicked: 420 + Math.round(Math.sin(i / 1.7) * 60 + i * 6),
-  complained: 3 + Math.round(Math.random() * 3),
-}));
 // Mailgun Suppressions API
 const suppressionBreakdown = [{ type: "Bounces", count: 717 }, { type: "Complaints", count: 96 }, { type: "Unsubscribes", count: 1340 }];
 // Dedicated / shared IP pool reputation (Mailgun sending IPs)
@@ -229,10 +296,6 @@ const waQuality = { label: "Yellow", score: 68 };
 // Messaging tier — unique conversations per rolling 24h vs Meta's tier cap
 const messagingTier = { current: 8400, cap: 10000, tier: "Tier 2 (10K)" };
 // Quality rating trend (Green/Yellow/Red) over time
-const qualityTrend = Array.from({ length: 14 }).map((_, i) => ({
-  day: `D${i + 1}`,
-  score: 82 - Math.round(Math.sin(i / 3) * 6) - (i > 8 ? (i - 8) * 2 : 0),
-}));
 // Conversation category × pricing model (Meta conversation-based pricing)
 const conversationPricing = [
   { category: "Marketing", businessInitiated: 4200, userInitiated: 0 },
@@ -262,8 +325,8 @@ const abTests = [
     id: "AB-014", name: "Q3 Savings Rate — Subject Line", channel: "Email", variable: "Subject line",
     status: "Complete", sampleSize: 20000, totalAudience: 210000, confidence: 96,
     variants: [
-      { label: "A — \u201CBoost your savings today\u201D", open: 34.2, click: 6.1, conv: 1.8 },
-      { label: "B — \u201CYour new rate is live\u201D", open: 41.7, click: 8.9, conv: 2.4 },
+      { label: "A — \u201CBoost your savings today\u201D", open: 34.2, click: 6.1 },
+      { label: "B — \u201CYour new rate is live\u201D", open: 41.7, click: 8.9 },
     ],
     winner: "B", businessOutcome: "+180 card applications attributed",
   },
@@ -294,7 +357,7 @@ const abTests = [
 ];
 // Winning-criteria weighting, configured by Marketing before launch — differs by channel per stakeholder input
 const winningCriteria = {
-  Email: [{ metric: "Open rate", weight: 30 }, { metric: "Click-through rate", weight: 40 }, { metric: "Conversion / action rate", weight: 30 }],
+  Email: [{ metric: "Open rate", weight: 45 }, { metric: "Click-through rate", weight: 55 }],
   SMS: [{ metric: "Link clicks", weight: 25 }, { metric: "Response / action rate", weight: 35 }, { metric: "Conversion rate", weight: 40 }],
 };
 const businessOutcomes = ["Card applications", "Loan applications", "Digital channel adoption", "Transactions completed"];
@@ -314,12 +377,6 @@ const optOutFeed = [
 const suppression = { global: 18420, email: 9210, sms: 6110, whatsapp: 3100, conflicts: 214 };
 
 // Social listening
-const mentionTrend = Array.from({ length: 14 }).map((_, i) => ({
-  day: `D${i + 1}`,
-  Positive: 40 + Math.round(Math.sin(i / 2) * 12 + i * 1.1),
-  Neutral: 60 + Math.round(Math.cos(i / 3) * 10),
-  Negative: 12 + Math.round(Math.sin(i / 1.4) * 6 + (i > 9 ? 8 : 0)),
-}));
 const sentimentBreakdown = [{ name: "Positive", value: 52 }, { name: "Neutral", value: 33 }, { name: "Negative", value: 15 }];
 const platformBreakdown = [
   { platform: "Facebook", mentions: 2140 }, { platform: "X", mentions: 3380 }, { platform: "LinkedIn", mentions: 610 },
@@ -327,11 +384,12 @@ const platformBreakdown = [
   { platform: "News sites", mentions: 980 }, { platform: "Blogs", mentions: 410 }, { platform: "Forums", mentions: 560 }, { platform: "Review sites", mentions: 330 },
 ].sort((a, b) => b.mentions - a.mentions);
 const topMentions = [
-  { time: "11:02", platform: "X", author: "@nairobi_fin", sentiment: "Negative", location: "Nairobi, KE", snippet: "Long queue at the branch again, third time this month..." },
-  { time: "10:47", platform: "News sites", author: "Business Daily", sentiment: "Neutral", location: "Kenya", snippet: "Coverage of the bank's Q2 earnings call and outlook..." },
-  { time: "10:31", platform: "Instagram", author: "@diaspora_kenya", sentiment: "Positive", location: "London, UK", snippet: "Finally a bank that makes diaspora transfers painless..." },
-  { time: "10:12", platform: "Forums", author: "reddit u/kenyanfinance", sentiment: "Neutral", location: "Unknown", snippet: "Thread comparing savings rates across local banks..." },
-  { time: "09:58", platform: "TikTok", author: "@moneytalks254", sentiment: "Positive", location: "Mombasa, KE", snippet: "Walkthrough of the new mobile onboarding flow, smooth..." },
+  { time: "11:02", platform: "X", author: "@nairobi_fin", sentiment: "Negative", location: "Nairobi, KE", snippet: "Long queue at the branch again, third time this month...", via: "Brandwatch" },
+  { time: "10:47", platform: "News sites", author: "Business Daily", sentiment: "Neutral", location: "Kenya", snippet: "Coverage of the bank's Q2 earnings call and outlook...", via: "RSS pipeline", contentStatus: "full" },
+  { time: "10:31", platform: "Instagram", author: "@diaspora_kenya", sentiment: "Positive", location: "London, UK", snippet: "Finally a bank that makes diaspora transfers painless...", via: "Brandwatch" },
+  { time: "10:12", platform: "Forums", author: "reddit u/kenyanfinance", sentiment: "Neutral", location: "Unknown", snippet: "Thread comparing savings rates across local banks...", via: "RSS pipeline", contentStatus: "full" },
+  { time: "09:58", platform: "TikTok", author: "@moneytalks254", sentiment: "Positive", location: "Mombasa, KE", snippet: "Walkthrough of the new mobile onboarding flow, smooth...", via: "Brandwatch" },
+  { time: "09:41", platform: "Blogs", author: "Money254", sentiment: "Positive", location: "Kenya", snippet: "Comparing savings account rates across five local banks...", via: "RSS pipeline", contentStatus: "partial" },
 ];
 const keywordTracker = [
   { keyword: "Brand name", type: "Always-on", mentions: 4210, sentiment: 61 },
@@ -345,6 +403,38 @@ const jurisdiction = [
 ];
 const shareOfVoice = [{ name: "Us", value: 34 }, { name: "Competitor X", value: 28 }, { name: "Competitor Y", value: 21 }, { name: "Others", value: 17 }];
 const sovColors = ["#D9A441", "#8B7FD6", "#5FA8E0", "#57647A"];
+
+// ---- RSS Feed Integration (news, blogs, forums ingestion pipeline) ----
+const pipelineStages = [
+  { label: "RSS sources", detail: "News, blogs, forums" },
+  { label: "Polling worker", detail: "Every 15 min, per source" },
+  { label: "Content hydration", detail: "Fetches full article text" },
+  { label: "Keyword matching", detail: "Matches keyword list / query" },
+  { label: "Storage + alerting", detail: "Persists article, notifies" },
+];
+const rssSources = [
+  { name: "Daily Nation", type: "News", interval: 15, lastPoll: "2 min ago", failures: 0, status: "Healthy" },
+  { name: "The Standard", type: "News", interval: 15, lastPoll: "3 min ago", failures: 0, status: "Healthy" },
+  { name: "The Star", type: "News", interval: 15, lastPoll: "41 min ago", failures: 4, status: "Down" },
+  { name: "Citizen Digital", type: "News", interval: 15, lastPoll: "5 min ago", failures: 0, status: "Healthy" },
+  { name: "Business Daily", type: "News", interval: 30, lastPoll: "12 min ago", failures: 1, status: "Degraded" },
+  { name: "Reddit Kenya /new/", type: "Forum", interval: 10, lastPoll: "1 min ago", failures: 0, status: "Healthy" },
+  { name: "KenyaTalk forum", type: "Forum", interval: 30, lastPoll: "58 min ago", failures: 5, status: "Down" },
+  { name: "Money254 blog", type: "Blog", interval: 60, lastPoll: "22 min ago", failures: 0, status: "Healthy" },
+];
+const rssStatusColor = { Healthy: "#4FBE8E", Degraded: "#D9A441", Down: "#E2536B" };
+const contentStatusBreakdown = [{ name: "Full", value: 71 }, { name: "Partial", value: 21 }, { name: "Snippet only", value: 8 }];
+const contentStatusColors = ["#4FBE8E", "#D9A441", "#8B97A8"];
+const languageBreakdown = [{ name: "English", value: 58 }, { name: "Swahili", value: 27 }, { name: "Sheng / code-switched", value: 15 }];
+const languageColors = ["#3FB8AF", "#D9A441", "#8B7FD6"];
+const recentArticles = [
+  { title: "DTB reports strong Q2 growth amid rate hikes", source: "Business Daily", matched: ["DTB", "earnings"], location: "title", status: "full", lang: "English", latencyMin: 8 },
+  { title: "Je, benki zinazidi kutoza riba kubwa?", source: "KenyaTalk forum", matched: ["riba", "benki"], location: "body", status: "partial", lang: "Swahili", latencyMin: 14 },
+  { title: "Long queues reported at DTB branch in Westlands", source: "Reddit Kenya /new/", matched: ["DTB", "branch"], location: "body", status: "full", lang: "English", latencyMin: 5 },
+  { title: "Banking sector outlook 2026 [Prime]", source: "Business Daily Prime", matched: ["banking sector"], location: "summary", status: "snippet_only", lang: "English", latencyMin: 19 },
+  { title: "Diaspora remittance fees compared across banks", source: "Money254 blog", matched: ["diaspora", "remittance"], location: "title", status: "full", lang: "English", latencyMin: 11 },
+];
+const rssLatencyBudget = { current: 12, ceiling: 20 };
 
 /* ================= OVERVIEW ================= */
 
@@ -363,13 +453,20 @@ function KpiCard({ k }) {
   );
 }
 
-function OverviewTab() {
+function OverviewTab({ dateRange, onChangeRange }) {
   const [query, setQuery] = useState("");
   const filtered = campaigns.filter((c) => c.name.toLowerCase().includes(query.toLowerCase()) || c.id.includes(query));
+  const totalSends = scaleToRange(TOTAL_SENDS_BASE_30D, dateRange.days);
+  const trend = React.useMemo(() => genEngagementTrend(dateRange.days), [dateRange.days]);
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <DateRangeFilter value={dateRange} onChange={onChangeRange} />
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+        <KpiCard k={{ label: `Total sends (${dateRange.days}d)`, value: totalSends.toLocaleString(), delta: 12.4, up: true }} />
         {kpis.map((k) => <KpiCard key={k.label} k={k} />)}
       </div>
 
@@ -407,41 +504,21 @@ function OverviewTab() {
           </div>
         </Card>
 
-        <div style={{ display: "grid", gap: 16 }}>
-          <Card eyebrow="Budget allocation" title="Spend vs budget">
-            <div style={{ display: "grid", gap: 14 }}>
-              {spendData.map((s) => {
-                const pct = (s.spent / s.budget) * 100; const over80 = pct >= 80;
-                return (
-                  <div key={s.channel}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, marginBottom: 5 }}>
-                      <span style={{ color: "#E7EBF0", fontWeight: 500 }}>{s.channel} <span style={{ color: "#57647A", fontWeight: 400 }}>· {s.unit}</span></span>
-                      <span style={{ fontFamily: mono, color: over80 ? "#D9A441" : "#8B97A8" }}>{money(s.spent)} / {money(s.budget)}</span>
-                    </div>
-                    <div style={{ height: 7, background: "#0F1620", borderRadius: 4, overflow: "hidden" }}>
-                      <div style={{ height: "100%", width: `${Math.min(pct, 100)}%`, background: over80 ? "#D9A441" : CHANNEL_COLOR[s.channel], borderRadius: 4 }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-          <Card eyebrow="Channel mix" title="Share of sends">
-            <ResponsiveContainer width="100%" height={160}>
-              <PieChart>
-                <Pie data={channelMix} dataKey="value" nameKey="name" innerRadius={38} outerRadius={62} paddingAngle={3}>
-                  {channelMix.map((c) => <Cell key={c.name} fill={CHANNEL_COLOR[c.name]} />)}
-                </Pie>
-                <Tooltip contentStyle={{ background: "#131B26", border: "1px solid #24303F", borderRadius: 8, fontSize: 12 }} />
-                <Legend verticalAlign="bottom" wrapperStyle={{ fontSize: 11, color: "#8B97A8" }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </Card>
-        </div>
+        <Card eyebrow="Channel mix" title="Share of sends">
+          <ResponsiveContainer width="100%" height={200}>
+            <PieChart>
+              <Pie data={channelMix} dataKey="value" nameKey="name" innerRadius={42} outerRadius={72} paddingAngle={3}>
+                {channelMix.map((c) => <Cell key={c.name} fill={CHANNEL_COLOR[c.name]} />)}
+              </Pie>
+              <Tooltip contentStyle={{ background: "#131B26", border: "1px solid #24303F", borderRadius: 8, fontSize: 12 }} />
+              <Legend verticalAlign="bottom" wrapperStyle={{ fontSize: 11, color: "#8B97A8" }} />
+            </PieChart>
+          </ResponsiveContainer>
+        </Card>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr", gap: 16 }}>
-        <Card eyebrow="Conversion path" title="Cross-channel funnel">
+        <Card eyebrow="Engagement path" title="Cross-channel funnel">
           <ResponsiveContainer width="100%" height={230}>
             <FunnelChart>
               <Tooltip contentStyle={{ background: "#131B26", border: "1px solid #24303F", borderRadius: 8, fontSize: 12 }} />
@@ -485,7 +562,7 @@ function OverviewTab() {
             </BarChart>
           </ResponsiveContainer>
         </Card>
-        <Card eyebrow="Historical trend" title="Engagement score, last 12 weeks">
+        <Card eyebrow="Historical trend" title={`Engagement score, last ${dateRange.days} days`}>
           <ResponsiveContainer width="100%" height={220}>
             <LineChart data={trend}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1D2733" vertical={false} />
@@ -510,17 +587,22 @@ function MiniBar({ pct, color }) {
   return <div style={{ height: 5, background: "#1D2733", borderRadius: 3 }}><div style={{ height: "100%", width: `${pct}%`, background: color, borderRadius: 3 }} /></div>;
 }
 
-function DeliverabilityTab() {
+function DeliverabilityTab({ dateRange, onChangeRange }) {
   const [sub, setSub] = useState("Email");
   const subs = ["Email", "SMS", "WhatsApp"];
+  const mailgunSeries = React.useMemo(() => genMailgunSeries(dateRange.days), [dateRange.days]);
+  const qualitySeries = React.useMemo(() => genQualityTrend(dateRange.days), [dateRange.days]);
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <div style={{ display: "flex", gap: 8 }}>
-        {subs.map((s) => (
-          <button key={s} onClick={() => setSub(s)} style={{ display: "flex", alignItems: "center", gap: 7, padding: "7px 14px", borderRadius: 20, fontSize: 12.5, fontWeight: 500, cursor: "pointer", fontFamily: "Inter, sans-serif", border: `1px solid ${sub === s ? CHANNEL_COLOR[s] : "#24303F"}`, background: sub === s ? `${CHANNEL_COLOR[s]}22` : "transparent", color: sub === s ? CHANNEL_COLOR[s] : "#8B97A8" }}>
-            <ChannelIcon channel={s} size={13} /> {s}
-          </button>
-        ))}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 8 }}>
+          {subs.map((s) => (
+            <button key={s} onClick={() => setSub(s)} style={{ display: "flex", alignItems: "center", gap: 7, padding: "7px 14px", borderRadius: 20, fontSize: 12.5, fontWeight: 500, cursor: "pointer", fontFamily: "Inter, sans-serif", border: `1px solid ${sub === s ? CHANNEL_COLOR[s] : "#24303F"}`, background: sub === s ? `${CHANNEL_COLOR[s]}22` : "transparent", color: sub === s ? CHANNEL_COLOR[s] : "#8B97A8" }}>
+              <ChannelIcon channel={s} size={13} /> {s}
+            </button>
+          ))}
+        </div>
+        <DateRangeFilter value={dateRange} onChange={onChangeRange} />
       </div>
 
       {sub === "Email" && (
@@ -530,9 +612,9 @@ function DeliverabilityTab() {
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16 }}>
-            <Card eyebrow="Stats API · time series" title="Delivered vs opened vs clicked vs complained, last 14 days">
+            <Card eyebrow="Stats API · time series" title={`Delivered vs opened vs clicked vs complained, last ${dateRange.days} days`}>
               <ResponsiveContainer width="100%" height={220}>
-                <AreaChart data={mailgunTimeseries}>
+                <AreaChart data={mailgunSeries}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1D2733" vertical={false} />
                   <XAxis dataKey="day" tick={{ fill: "#57647A", fontSize: 10 }} axisLine={{ stroke: "#24303F" }} tickLine={false} />
                   <YAxis tick={{ fill: "#57647A", fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -758,7 +840,7 @@ function DeliverabilityTab() {
                 <span style={{ fontSize: 15, fontWeight: 600, color: "#D9A441", fontFamily: disp }}>{waQuality.label}</span>
               </div>
               <ResponsiveContainer width="100%" height={90}>
-                <LineChart data={qualityTrend}>
+                <LineChart data={qualitySeries}>
                   <Line type="monotone" dataKey="score" stroke="#D9A441" strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
@@ -834,7 +916,7 @@ const statusPillStyle = {
   Complete: { c: "#4FBE8E", bg: "rgba(79,190,142,0.15)" },
 };
 
-function TestingTab() {
+function TestingTab({ dateRange, onChangeRange }) {
   const [selected, setSelected] = useState(abTests[0].id);
   const test = abTests.find((t) => t.id === selected);
   const metricKeys = test.channel === "Email" ? ["open", "click", "conv"] : ["click", "response", "conv"];
@@ -849,9 +931,12 @@ function TestingTab() {
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "#8B97A8", background: "#131B26", border: "1px solid #24303F", borderRadius: 8, padding: "10px 14px" }}>
-        <FlaskConical size={14} color="#D9A441" />
-        Only one major variable is tested at a time, so impact can be measured cleanly. Scope: SMS & Email.
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 11, color: "#8B97A8", background: "#131B26", border: "1px solid #24303F", borderRadius: 8, padding: "10px 14px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <FlaskConical size={14} color="#D9A441" />
+          Only one major variable is tested at a time, so impact can be measured cleanly. Scope: SMS & Email.
+        </div>
+        <DateRangeFilter value={dateRange} onChange={onChangeRange} />
       </div>
 
       <Card eyebrow="Testing hub" title="All tests">
@@ -973,9 +1058,12 @@ function TestingTab() {
 
 /* ================= COMPLIANCE ================= */
 
-function ComplianceTab() {
+function ComplianceTab({ dateRange, onChangeRange }) {
   return (
     <div style={{ display: "grid", gap: 16 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <DateRangeFilter value={dateRange} onChange={onChangeRange} />
+      </div>
       <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 16 }}>
         <Card eyebrow="Consent tracking" title="Consent status by channel">
           <ResponsiveContainer width="100%" height={210}>
@@ -1020,13 +1108,28 @@ function ComplianceTab() {
 
 /* ================= SOCIAL LISTENING ================= */
 
-function SocialListeningTab() {
+function SocialListeningTab({ dateRange, onChangeRange }) {
+  const mentionSeries = React.useMemo(() => genMentionTrend(dateRange.days), [dateRange.days]);
+  const scaledPlatforms = React.useMemo(
+    () => platformBreakdown.map((p) => ({ ...p, mentions: scaleToRange(p.mentions, dateRange.days, 14) })).sort((a, b) => b.mentions - a.mentions),
+    [dateRange.days]
+  );
+  const contentStatusColor = { full: "#4FBE8E", partial: "#D9A441", snippet_only: "#8B97A8" };
+
   return (
     <div style={{ display: "grid", gap: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 11, color: "#8B97A8", background: "#131B26", border: "1px solid #24303F", borderRadius: 8, padding: "10px 14px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Rss size={13} color="#D9A441" />
+          News, blog, and forum mentions are ingested via the RSS pipeline (15 min polling) — see the RSS Feeds tab for source health and match detail.
+        </div>
+        <DateRangeFilter value={dateRange} onChange={onChangeRange} />
+      </div>
+
       <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 16 }}>
-        <Card eyebrow="Brandwatch feed · always-on + campaign keywords" title="Mention volume by sentiment, last 14 days">
+        <Card eyebrow="Brandwatch + RSS pipeline · always-on & campaign keywords" title={`Mention volume by sentiment, last ${dateRange.days} days`}>
           <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={mentionTrend}>
+            <AreaChart data={mentionSeries}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1D2733" vertical={false} />
               <XAxis dataKey="day" tick={{ fill: "#57647A", fontSize: 10 }} axisLine={{ stroke: "#24303F" }} tickLine={false} />
               <YAxis tick={{ fill: "#57647A", fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -1054,7 +1157,7 @@ function SocialListeningTab() {
       <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 16 }}>
         <Card eyebrow="All channels — social, news, blogs, forums, reviews" title="Mentions by platform">
           <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={platformBreakdown} layout="vertical" margin={{ left: 10 }}>
+            <BarChart data={scaledPlatforms} layout="vertical" margin={{ left: 10 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1D2733" horizontal={false} />
               <XAxis type="number" tick={{ fill: "#57647A", fontSize: 10 }} axisLine={false} tickLine={false} />
               <YAxis type="category" dataKey="platform" tick={{ fill: "#8B97A8", fontSize: 10.5 }} axisLine={false} tickLine={false} width={110} />
@@ -1112,10 +1215,15 @@ function SocialListeningTab() {
             {topMentions.map((m, i) => (
               <div key={i} style={{ display: "grid", gridTemplateColumns: "46px 90px 1fr auto", gap: 10, fontSize: 11.5, padding: "8px 10px", background: "#0F1620", borderRadius: 6, alignItems: "start" }}>
                 <span style={{ fontFamily: mono, color: "#57647A" }}>{m.time}</span>
-                <span style={{ color: "#8B97A8", display: "flex", alignItems: "center", gap: 5 }}>{m.platform === "News sites" ? <Newspaper size={11} /> : <Ear size={11} />} {m.platform}</span>
+                <span style={{ color: "#8B97A8", display: "flex", alignItems: "center", gap: 5 }}>{m.platform === "News sites" ? <Newspaper size={11} /> : m.via === "RSS pipeline" ? <Rss size={11} /> : <Ear size={11} />} {m.platform}</span>
                 <span style={{ color: "#8B97A8" }}>
                   <span style={{ color: "#E7EBF0" }}>{m.author}</span> · {m.snippet}
-                  <span style={{ display: "block", fontSize: 9.5, color: "#57647A" }}>{m.location}</span>
+                  <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 9.5, color: "#57647A", marginTop: 2 }}>
+                    {m.location}
+                    {m.contentStatus && (
+                      <span style={{ color: contentStatusColor[m.contentStatus], fontFamily: mono }}>· {m.contentStatus.replace("_", " ")}</span>
+                    )}
+                  </span>
                 </span>
                 <span style={{ fontSize: 9.5, fontWeight: 600, padding: "2px 8px", borderRadius: 20, height: "fit-content", color: SENTIMENT_COLOR[m.sentiment], background: `${SENTIMENT_COLOR[m.sentiment]}22` }}>{m.sentiment}</span>
               </div>
@@ -1123,6 +1231,136 @@ function SocialListeningTab() {
           </div>
         </Card>
       </div>
+    </div>
+  );
+}
+
+/* ================= RSS FEED INTEGRATION ================= */
+
+function RssFeedTab({ dateRange, onChangeRange }) {
+  const ingestSeries = React.useMemo(() => genRssIngestTrend(dateRange.days), [dateRange.days]);
+  const failingCount = rssSources.filter((s) => s.status !== "Healthy").length;
+
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 11, color: "#8B97A8", background: "#131B26", border: "1px solid #24303F", borderRadius: 8, padding: "10px 14px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Rss size={13} color="#D9A441" />
+          Continuous ingestion from regional media, blogs, and forums — feeds this bank's Social Listening tab.
+        </div>
+        <DateRangeFilter value={dateRange} onChange={onChangeRange} />
+      </div>
+
+      <Card eyebrow="Architecture" title="Ingestion pipeline">
+        <div style={{ display: "flex", alignItems: "stretch", gap: 4 }}>
+          {pipelineStages.map((s, i) => (
+            <React.Fragment key={s.label}>
+              <div style={{ flex: 1, padding: "12px 10px", background: "#0F1620", border: "1px solid #1D2733", borderRadius: 8, textAlign: "center" }}>
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: "#E7EBF0" }}>{s.label}</div>
+                <div style={{ fontSize: 9.5, color: "#57647A", marginTop: 4 }}>{s.detail}</div>
+              </div>
+              {i < pipelineStages.length - 1 && <div style={{ display: "flex", alignItems: "center" }}><ChevronRight size={14} color="#57647A" /></div>}
+            </React.Fragment>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 16, marginTop: 10, fontSize: 9.5, color: "#57647A" }}>
+          <span>Match found → storage layer → alerting/dashboard</span>
+          <span style={{ color: "#8B97A8" }}>No match → discarded (by design, not silently dropped)</span>
+        </div>
+      </Card>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 16 }}>
+        <Card eyebrow="Keyword matching engine" title={`Articles matched vs discarded, last ${dateRange.days} days`}>
+          <ResponsiveContainer width="100%" height={200}>
+            <AreaChart data={ingestSeries}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1D2733" vertical={false} />
+              <XAxis dataKey="day" tick={{ fill: "#57647A", fontSize: 10 }} axisLine={{ stroke: "#24303F" }} tickLine={false} />
+              <YAxis tick={{ fill: "#57647A", fontSize: 10 }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ background: "#131B26", border: "1px solid #24303F", borderRadius: 8, fontSize: 12 }} />
+              <Legend wrapperStyle={{ fontSize: 11, color: "#8B97A8" }} />
+              <Area type="monotone" dataKey="matched" stroke="#4FBE8E" fill="#4FBE8E" fillOpacity={0.3} strokeWidth={2} name="Matched (stored)" />
+              <Area type="monotone" dataKey="discarded" stroke="#57647A" fill="#57647A" fillOpacity={0.15} strokeWidth={2} name="Discarded (no match)" />
+            </AreaChart>
+          </ResponsiveContainer>
+        </Card>
+
+        <Card eyebrow="Latency budget" title="Publish → alert delivered">
+          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+            <ProgressRing pct={(rssLatencyBudget.current / rssLatencyBudget.ceiling) * 100} color={rssLatencyBudget.current <= rssLatencyBudget.ceiling ? "#4FBE8E" : "#E2536B"} size={64} label={`${rssLatencyBudget.current}m`} />
+            <div style={{ fontSize: 11, color: "#8B97A8" }}>
+              Average <span style={{ color: "#E7EBF0", fontFamily: mono }}>{rssLatencyBudget.current} min</span> vs a <span style={{ color: "#E7EBF0", fontFamily: mono }}>{rssLatencyBudget.ceiling} min</span> ceiling (15 min poll + processing).
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <Card
+        eyebrow="Source management"
+        title="Registered RSS sources"
+        right={failingCount > 0 && (
+          <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10.5, color: "#E2536B" }}><AlertOctagon size={12} /> {failingCount} need attention</span>
+        )}
+      >
+        <div style={{ display: "grid", gridTemplateColumns: "1.3fr 70px 60px 100px 60px 90px", gap: 10, fontSize: 10, color: "#57647A", padding: "0 9px 8px", fontFamily: mono }}>
+          <span>SOURCE</span><span>TYPE</span><span>POLL</span><span>LAST POLL</span><span>FAILS</span><span>STATUS</span>
+        </div>
+        <div style={{ display: "grid", gap: 6 }}>
+          {rssSources.map((s) => (
+            <div key={s.name} style={{ display: "grid", gridTemplateColumns: "1.3fr 70px 60px 100px 60px 90px", gap: 10, fontSize: 11.5, padding: "8px 9px", background: "#0F1620", borderRadius: 6, alignItems: "center" }}>
+              <span style={{ color: "#E7EBF0" }}>{s.name}</span>
+              <span style={{ color: "#8B97A8", fontSize: 10.5 }}>{s.type}</span>
+              <span style={{ fontFamily: mono, color: "#8B97A8" }}>{s.interval}m</span>
+              <span style={{ fontFamily: mono, color: "#57647A", fontSize: 10.5 }}>{s.lastPoll}</span>
+              <span style={{ fontFamily: mono, color: s.failures > 0 ? "#D9A441" : "#57647A" }}>{s.failures}</span>
+              <span style={{ fontSize: 10.5, fontWeight: 600, padding: "3px 9px", borderRadius: 20, width: "fit-content", color: rssStatusColor[s.status], background: `${rssStatusColor[s.status]}22` }}>{s.status}</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ fontSize: 9.5, color: "#57647A", marginTop: 10 }}>Source list is data, not code — addable/removable without a deployment. Admin alerted after 3 consecutive failed polls.</div>
+      </Card>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <Card eyebrow="Content hydration" title="Content status breakdown">
+          <ResponsiveContainer width="100%" height={190}>
+            <PieChart>
+              <Pie data={contentStatusBreakdown} dataKey="value" nameKey="name" innerRadius={45} outerRadius={72} paddingAngle={3}>
+                {contentStatusBreakdown.map((_, i) => <Cell key={i} fill={contentStatusColors[i]} />)}
+              </Pie>
+              <Tooltip contentStyle={{ background: "#131B26", border: "1px solid #24303F", borderRadius: 8, fontSize: 12 }} />
+              <Legend verticalAlign="bottom" wrapperStyle={{ fontSize: 11, color: "#8B97A8" }} />
+            </PieChart>
+          </ResponsiveContainer>
+        </Card>
+        <Card eyebrow="Language handling" title="Detected language mix">
+          <ResponsiveContainer width="100%" height={190}>
+            <PieChart>
+              <Pie data={languageBreakdown} dataKey="value" nameKey="name" innerRadius={45} outerRadius={72} paddingAngle={3}>
+                {languageBreakdown.map((_, i) => <Cell key={i} fill={languageColors[i]} />)}
+              </Pie>
+              <Tooltip contentStyle={{ background: "#131B26", border: "1px solid #24303F", borderRadius: 8, fontSize: 12 }} />
+              <Legend verticalAlign="bottom" wrapperStyle={{ fontSize: 11, color: "#8B97A8" }} />
+            </PieChart>
+          </ResponsiveContainer>
+        </Card>
+      </div>
+
+      <Card eyebrow="Stored article records" title="Recent ingested articles">
+        <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr 80px 70px 60px", gap: 10, fontSize: 10, color: "#57647A", padding: "0 9px 8px", fontFamily: mono }}>
+          <span>TITLE</span><span>SOURCE</span><span>MATCHED KEYWORDS</span><span>LOCATION</span><span>STATUS</span><span>LATENCY</span>
+        </div>
+        <div style={{ display: "grid", gap: 6 }}>
+          {recentArticles.map((a, i) => (
+            <div key={i} style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr 80px 70px 60px", gap: 10, fontSize: 11, padding: "8px 9px", background: "#0F1620", borderRadius: 6, alignItems: "center" }}>
+              <span style={{ color: "#E7EBF0" }}>{a.title}</span>
+              <span style={{ color: "#8B97A8", fontSize: 10.5 }}>{a.source}</span>
+              <span style={{ color: "#8B97A8", fontSize: 10.5 }}>{a.matched.join(", ")}</span>
+              <span style={{ color: "#57647A", fontSize: 10 }}>{a.location}</span>
+              <span style={{ fontSize: 9.5, fontWeight: 600, color: a.status === "full" ? "#4FBE8E" : a.status === "partial" ? "#D9A441" : "#8B97A8" }}>{a.status.replace("_", " ")}</span>
+              <span style={{ fontFamily: mono, color: "#57647A" }}>{a.latencyMin}m</span>
+            </div>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }
@@ -1135,6 +1373,7 @@ const TABS = [
   { id: "testing", label: "A/B Testing", icon: FlaskConical },
   { id: "compliance", label: "Compliance", icon: ShieldCheck },
   { id: "social", label: "Social Listening", icon: Ear },
+  { id: "rss", label: "RSS Feeds", icon: Rss },
 ];
 
 function PulseTicker() {
@@ -1160,6 +1399,7 @@ function PulseTicker() {
 export default function CampaignCommandDashboard() {
   useFonts();
   const [tab, setTab] = useState("overview");
+  const [dateRange, setDateRange] = useState(DATE_RANGES[1]);
   return (
     <div style={{ fontFamily: "'Inter', sans-serif", background: "#0B1119", minHeight: "100vh", color: "#E7EBF0" }}>
       <div style={{ borderBottom: "1px solid #1D2733", padding: "14px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -1185,11 +1425,12 @@ export default function CampaignCommandDashboard() {
       </div>
 
       <div style={{ padding: 24 }}>
-        {tab === "overview" && <OverviewTab />}
-        {tab === "deliverability" && <DeliverabilityTab />}
-        {tab === "testing" && <TestingTab />}
-        {tab === "compliance" && <ComplianceTab />}
-        {tab === "social" && <SocialListeningTab />}
+        {tab === "overview" && <OverviewTab dateRange={dateRange} onChangeRange={setDateRange} />}
+        {tab === "deliverability" && <DeliverabilityTab dateRange={dateRange} onChangeRange={setDateRange} />}
+        {tab === "testing" && <TestingTab dateRange={dateRange} onChangeRange={setDateRange} />}
+        {tab === "compliance" && <ComplianceTab dateRange={dateRange} onChangeRange={setDateRange} />}
+        {tab === "social" && <SocialListeningTab dateRange={dateRange} onChangeRange={setDateRange} />}
+        {tab === "rss" && <RssFeedTab dateRange={dateRange} onChangeRange={setDateRange} />}
       </div>
     </div>
   );
